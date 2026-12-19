@@ -1,0 +1,219 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.14"
+  HELM_VERSION: v4.3.3
+  KUBE_VERSION: "1.35.0"
+  KUBECONFORM_VERSION: v0.8.0
+  KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+  ACTIONLINT_VERSION: "1.7.12"
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+  SLOTH_IMAGE: ghcr.io/slok/sloth:v0.16.0
+
+jobs:
+  lint:
+    name: lint template repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m ruff check --output-format=github .
+      - run: python -m ruff format --check .
+      - name: Install actionlint (checksum-pinned)
+        run: scripts/install-tool.sh actionlint
+      - name: actionlint (this repo's workflows)
+        run: actionlint -color
+      - name: shellcheck scripts
+        run: shellcheck e2e/run.sh scripts/install-tool.sh
+
+  template-tests:
+    name: template tests (render, validators, copier update)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest
+
+  rendered:
+    name: rendered service (${{ matrix.preset }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: minimal
+            postgres: false
+          - preset: default
+            postgres: false
+          - preset: postgres
+            postgres: true
+          - preset: full
+            postgres: true
+    services:
+      postgres:
+        # An empty image skips the service container for presets without a DB.
+        image: ${{ matrix.postgres && 'postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5' || '' }}
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      PRESET: ${{ matrix.preset }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Install kubeconform and actionlint (checksum-pinned)
+        run: scripts/install-tool.sh kubeconform actionlint
+      - name: Render template
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python scripts/render.py --out "${RUNNER_TEMP}/out" "${PRESET}"
+          echo "SERVICE_DIR=${RUNNER_TEMP}/out/${PRESET}" >> "${GITHUB_ENV}"
+      - name: Install service dependencies
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: python -m pip install -r requirements-dev.txt
+      - name: Ruff lint + format
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: |
+          python -m ruff check --output-format=github .
+          python -m ruff format --check --diff .
+      - name: Mypy (strict)
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: python -m mypy
+      - name: Pytest
+        working-directory: ${{ env.SERVICE_DIR }}
+        env:
+          TEST_DATABASE_URL: ${{ matrix.postgres && 'postgresql://app:ci-only-password@localhost:5432/app' || '' }}
+        run: python -m pytest -v
+      - name: Helm lint
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: helm lint --strict --kube-version "${KUBE_VERSION}" chart
+      - name: kubeconform (all toggles on and off)
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: |
+          for flags in \
+            "--set serviceMonitor.enabled=true" \
+            "--set autoscaling.enabled=false --set replicaCount=1 --set networkPolicy.enabled=false" \
+            "--set image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000"; do
+            echo "::group::helm template ${flags}"
+            # shellcheck disable=SC2086 # word splitting of flags is intended
+            helm template svc chart --kube-version "${KUBE_VERSION}" ${flags} \
+              | kubeconform -strict -summary -kubernetes-version "${KUBE_VERSION}" \
+                  -schema-location default \
+                  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+            echo "::endgroup::"
+          done
+      - name: actionlint (generated workflow)
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: actionlint -color .github/workflows/ci.yml
+      - name: Sloth validate slo.yaml
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: docker run --rm -v "${PWD}:/work:ro" "${SLOTH_IMAGE}" validate -i /work/slo.yaml
+      - name: Docker build
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: docker build --build-arg VERSION=ci -t "svc-${PRESET}:ci" .
+      - name: Container runs as non-root, passes its HEALTHCHECK, stops cleanly
+        env:
+          DB_URL: ${{ matrix.postgres && 'postgresql://app:ci-only-password@localhost:5432/app' || '' }}
+        run: |
+          docker run -d --name svc --network host -e APP_DATABASE_URL="${DB_URL}" --read-only "svc-${PRESET}:ci"
+          test "$(docker inspect --format '{{.Config.User}}' svc)" = "10001:10001"
+          for _ in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' svc)
+            [ "${status}" = "healthy" ] && break
+            sleep 2
+          done
+          docker logs svc | tail -5
+          test "${status}" = "healthy"
+          docker stop --timeout 30 svc
+          docker logs svc 2>&1 | grep -q '"message": "shutdown complete"'
+          # uvicorn re-raises SIGTERM after draining: 143 (128+15) is a clean
+          # stop; 137 would mean docker had to SIGKILL it.
+          exit_code=$(docker inspect --format '{{.State.ExitCode}}' svc)
+          echo "exit code: ${exit_code}"
+          [ "${exit_code}" = "0" ] || [ "${exit_code}" = "143" ]
+
+  e2e:
+    name: e2e on kind (${{ matrix.preset }})
+    needs: [rendered]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [minimal, full]
+    env:
+      PRESET: ${{ matrix.preset }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          node_image: kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+          cluster_name: kind
+          wait: 120s
+      - name: Render template
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python scripts/render.py --out "${RUNNER_TEMP}/out" "${PRESET}"
+      - name: Deploy and verify
+        run: e2e/run.sh "${RUNNER_TEMP}/out/${PRESET}"

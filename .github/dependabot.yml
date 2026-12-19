@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Workflows of this repo. Pins inside template/ are .jinja files Dependabot
+  # cannot parse; rendered services get their own Dependabot config for them.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly

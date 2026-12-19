@@ -1,0 +1,5 @@
+# Tooling for developing and testing the template itself.
+copier==9.19.1
+pytest==9.2.0
+pyyaml==6.0.5
+ruff==0.17.8

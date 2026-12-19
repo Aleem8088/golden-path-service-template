@@ -1,0 +1,13 @@
+# Tool configuration for the template repo itself (not the rendered service).
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["template", "out"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "PT", "SIM", "RUF"]
+ignore = ["S101"]
