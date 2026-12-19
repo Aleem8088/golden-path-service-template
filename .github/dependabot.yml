@@ -12,5 +12,9 @@ updates:
 
   - package-ecosystem: pip
     directory: /
+    # template/ holds Jinja sources (template/requirements-dev.txt includes a
+    # requirements.txt that only exists after rendering), so keep pip out of it.
+    exclude-paths:
+      - "template/**"
     schedule:
       interval: weekly
