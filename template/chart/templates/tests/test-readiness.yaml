@@ -1,0 +1,41 @@
+{{- /*
+`helm test <release>` calls /readyz through the Service from inside the
+namespace, so it exercises DNS, the Service, and the NetworkPolicy ingress
+rule. It reuses the app image (which has Python) to avoid pulling another one.
+*/}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "svc.fullname" . }}-test-readiness
+  labels:
+    app.kubernetes.io/name: {{ include "svc.name" . }}-test
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: readiness
+      image: {{ include "svc.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      command: ["python", "-c"]
+      args:
+        - |
+          import json, sys, urllib.request
+          url = "http://{{ include "svc.fullname" . }}:{{ .Values.service.port }}/readyz"
+          with urllib.request.urlopen(url, timeout=5) as resp:
+              body = json.load(resp)
+          print(resp.status, body)
+          sys.exit(0 if resp.status == 200 and body["status"] == "ready" else 1)
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 64Mi

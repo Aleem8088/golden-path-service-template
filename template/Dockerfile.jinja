@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# --- build: resolve and install dependencies into an isolated venv ----------
+# Tag for readability, digest for reproducibility. Dependabot bumps both stages.
+FROM python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS build
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-compile -r /tmp/requirements.txt \
+ && python -m compileall -q /opt/venv
+
+# --- runtime: venv + source, no build tooling, non-root ------------------------
+FROM python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS runtime
+ARG VERSION=0.0.0-dev
+LABEL org.opencontainers.image.title="[[ service_name ]]" \
+      org.opencontainers.image.description="[[ description ]]" \
+      org.opencontainers.image.source="https://github.com/[[ github_org ]]/[[ service_name ]]" \
+      org.opencontainers.image.version="${VERSION}"
+
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONPATH=/app/src \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    APP_VERSION=${VERSION} \
+    APP_PORT=[[ port ]]
+
+RUN groupadd --system --gid 10001 app \
+ && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+
+WORKDIR /app
+COPY --from=build /opt/venv /opt/venv
+COPY src/ /app/src/
+# Precompile as root so the read-only root filesystem never needs .pyc writes.
+RUN python -m compileall -q /app/src
+
+USER 10001:10001
+EXPOSE [[ port ]]
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --start-interval=2s --retries=3 \
+  CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['APP_PORT'] + '/healthz', timeout=2)"]
+
+ENTRYPOINT ["python", "-m", "[[ package_name ]]"]

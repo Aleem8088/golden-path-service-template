@@ -1,0 +1,68 @@
+"""Runtime configuration.
+
+Every setting comes from an environment variable prefixed with ``APP_`` (for
+example ``APP_LOG_LEVEL``). Values are validated at startup, so a bad
+deployment fails fast with a readable error instead of misbehaving later.
+"""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field[% if use_postgres %], SecretStr, ValidationInfo, field_validator[% endif %]
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="APP_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        frozen=True,
+    )
+
+    service_name: str = "[[ service_name ]]"
+    version: str = Field(default="0.0.0-dev", description="Set from the image build (git SHA).")
+    environment: Literal["local", "dev", "staging", "production"] = "local"
+
+    host: str = "0.0.0.0"  # noqa: S104 - must listen on all interfaces inside a container
+    port: int = Field(default=[[ port ]], ge=1024, le=65535)
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    # Seconds uvicorn waits for in-flight requests after SIGTERM. Keep this
+    # below the pod's terminationGracePeriodSeconds minus the preStop sleep.
+    shutdown_timeout_seconds: int = Field(default=20, ge=1, le=300)
+
+    # Upper bound for each readiness check, so /readyz never hangs a probe.
+    readiness_timeout_seconds: float = Field(default=2.0, gt=0, le=10)
+[% if enable_tracing %]
+    # Exporter endpoint, sampler and headers use the standard OTEL_* variables
+    # (OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_TRACES_SAMPLER, ...). This switch only
+    # decides whether the SDK is wired up at all.
+    tracing_enabled: bool = False
+[% endif %]
+[%- if use_postgres %]
+    database_url: SecretStr = Field(description="postgresql:// connection URI")
+    database_pool_min_size: int = Field(default=1, ge=0, le=50)
+    database_pool_max_size: int = Field(default=10, ge=1, le=100)
+    database_connect_timeout_seconds: int = Field(default=5, ge=1, le=60)
+
+    @field_validator("database_url")
+    @classmethod
+    def _postgres_scheme(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().startswith(("postgresql://", "postgres://")):
+            raise ValueError("database_url must start with postgresql:// or postgres://")
+        return value
+
+    @field_validator("database_pool_max_size")
+    @classmethod
+    def _pool_bounds(cls, value: int, info: ValidationInfo) -> int:
+        if value < info.data.get("database_pool_min_size", 0):
+            raise ValueError("database_pool_max_size must be >= database_pool_min_size")
+        return value
+[% endif %]
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Load settings once per process."""
+    return Settings()

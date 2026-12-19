@@ -1,0 +1,100 @@
+# Copier template: golden-path-service-template
+# Renders a FastAPI service that is deployable to Kubernetes on its first commit.
+# Docs: docs/paved-road.md (why each default exists), docs/updating.md (copier update).
+
+_min_copier_version: "9.4.0"
+_subdirectory: template
+_answers_file: .copier-answers.yml
+_templates_suffix: .jinja
+
+# Square-bracket delimiters so Helm templates ({{ }}) and GitHub Actions
+# expressions (${{ }}) can live in rendered files without {% raw %} noise.
+_envops:
+  block_start_string: "[%"
+  block_end_string: "%]"
+  variable_start_string: "[["
+  variable_end_string: "]]"
+  comment_start_string: "[#"
+  comment_end_string: "#]"
+  keep_trailing_newline: true
+
+service_name:
+  type: str
+  help: "Service name (DNS-1123 label: lowercase letters, digits, hyphens; 3-40 chars)"
+  placeholder: payments-api
+  validator: >-
+    [% if not (service_name | regex_search('^[a-z][a-z0-9-]{1,38}[a-z0-9]$')) %]
+    Must be 3-40 chars of lowercase letters, digits and hyphens, start with a letter and end with a letter or digit.
+    [% elif '--' in service_name %]
+    Must not contain consecutive hyphens.
+    [% endif %]
+
+description:
+  type: str
+  help: "One-line description of what the service does"
+  default: "[[ service_name ]] service"
+  validator: >-
+    [% if description | length > 200 %]Keep the description under 200 characters.[% endif %]
+
+owner_team:
+  type: str
+  help: "Owning team slug (used for Backstage owner, CODEOWNERS and the team label)"
+  placeholder: platform-team
+  validator: >-
+    [% if not (owner_team | regex_search('^[a-z][a-z0-9-]{1,48}[a-z0-9]$')) %]
+    Team slug must be 3-50 chars of lowercase letters, digits and hyphens.
+    [% endif %]
+
+github_org:
+  type: str
+  help: "GitHub organisation or user that will own the repo (for CODEOWNERS and the GHCR image path)"
+  default: example-org
+  validator: >-
+    [% if not (github_org | regex_search('^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$')) %]
+    Not a valid GitHub organisation or user name.
+    [% endif %]
+
+port:
+  type: int
+  help: "Container port the HTTP server listens on (unprivileged: 1024-65535)"
+  default: 8080
+  validator: >-
+    [% if port < 1024 or port > 65535 %]
+    Port must be between 1024 and 65535; the container runs as non-root.
+    [% endif %]
+
+use_postgres:
+  type: bool
+  help: "Include a PostgreSQL dependency (connection pool, readiness check, chart wiring)?"
+  default: false
+
+enable_tracing:
+  type: bool
+  help: "Enable OpenTelemetry tracing (OTLP/HTTP exporter, FastAPI auto-instrumentation)?"
+  default: true
+
+enable_signing:
+  type: bool
+  help: "Sign images on main with cosign keyless (Sigstore) and attach an SBOM attestation?"
+  default: true
+
+# Derived values. Not asked, not stored in the answers file.
+package_name:
+  type: str
+  default: "[[ service_name | replace('-', '_') ]]"
+  when: false
+
+image_repository:
+  type: str
+  default: "ghcr.io/[[ github_org | lower ]]/[[ service_name ]]"
+  when: false
+
+_message_after_copy: |
+  Rendered [[ service_name ]] into [[ _copier_conf.dst_path ]].
+
+  Next steps:
+    cd [[ _copier_conf.dst_path ]]
+    git init -b main && git add -A && git commit -m "Scaffold [[ service_name ]] from golden path"
+    make install && make test
+
+  Pull template improvements later with: copier update --defaults

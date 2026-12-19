@@ -1,0 +1,9 @@
+# Everything on.
+service_name: orders-api
+description: Order intake service
+owner_team: orders-team
+github_org: example-org
+port: 8080
+use_postgres: true
+enable_tracing: true
+enable_signing: true

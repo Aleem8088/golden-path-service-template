@@ -1,0 +1,37 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: [[ service_name ]]
+  description: [[ description | tojson ]]
+  annotations:
+    github.com/project-slug: [[ github_org ]]/[[ service_name ]]
+    backstage.io/kubernetes-id: [[ service_name ]]
+    backstage.io/source-template: golden-path-service-template
+  tags:
+    - python
+    - fastapi
+  links:
+    - url: https://github.com/[[ github_org ]]/[[ service_name ]]/blob/main/docs/runbook.md
+      title: Runbook
+      icon: docs
+    - url: https://github.com/[[ github_org ]]/[[ service_name ]]/blob/main/slo.yaml
+      title: SLOs
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:[[ owner_team ]]
+[%- if use_postgres %]
+  dependsOn:
+    - resource:[[ service_name ]]-db
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: [[ service_name ]]-db
+  description: PostgreSQL database used by [[ service_name ]]
+spec:
+  type: database
+  owner: group:[[ owner_team ]]
+  dependencyOf:
+    - component:[[ service_name ]]
+[%- endif %]

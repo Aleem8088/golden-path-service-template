@@ -1,0 +1,63 @@
+import os
+import time
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from psycopg_pool import PoolTimeout
+
+from [[ package_name ]].app import create_app
+from [[ package_name ]].config import Settings
+from [[ package_name ]].db import create_pool, open_pool, ping
+
+DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+needs_database = pytest.mark.skipif(not DATABASE_URL, reason="TEST_DATABASE_URL not set")
+
+
+@pytest.mark.anyio
+async def test_ping_fails_fast_when_database_is_unreachable(settings: Settings) -> None:
+    pool = create_pool(settings)  # points at 127.0.0.1:1
+    await open_pool(pool)
+    try:
+        started = time.monotonic()
+        with pytest.raises(PoolTimeout):
+            await ping(pool, max_wait_s=0.5)
+        assert time.monotonic() - started < 5
+    finally:
+        await pool.close()
+
+
+@pytest.mark.integration
+@needs_database
+@pytest.mark.anyio
+async def test_ping_succeeds_against_real_database(base_settings: dict[str, Any]) -> None:
+    settings = Settings(**{**base_settings, "database_url": DATABASE_URL})
+    pool = create_pool(settings)
+    await open_pool(pool)
+    try:
+        await ping(pool, max_wait_s=5)
+    finally:
+        await pool.close()
+
+
+@pytest.mark.integration
+@needs_database
+def test_readyz_reports_database_ok(base_settings: dict[str, Any]) -> None:
+    settings = Settings(**{**base_settings, "database_url": DATABASE_URL})
+    with TestClient(create_app(settings)) as client:
+        deadline = time.monotonic() + 10
+        response = client.get("/readyz")
+        while response.status_code != 200 and time.monotonic() < deadline:
+            time.sleep(0.2)
+            response = client.get("/readyz")
+    assert response.status_code == 200
+    assert response.json()["checks"] == {"database": "ok"}
+
+
+def test_readyz_reports_database_failing(base_settings: dict[str, Any]) -> None:
+    settings = Settings(**base_settings)  # unreachable database
+    app = create_app(settings.model_copy(update={"readiness_timeout_seconds": 0.5}))
+    with TestClient(app) as client:
+        response = client.get("/readyz")
+    assert response.status_code == 503
+    assert response.json()["checks"]["database"] in {"failing", "timeout"}

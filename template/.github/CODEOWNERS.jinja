@@ -1,0 +1,10 @@
+# The owning team reviews everything by default.
+*                     @[[ github_org ]]/[[ owner_team ]]
+
+# Delivery and security-relevant config also needs the owning team; keep these
+# lines explicit so adding a broader rule above never silently drops them.
+/.github/             @[[ github_org ]]/[[ owner_team ]]
+/Dockerfile           @[[ github_org ]]/[[ owner_team ]]
+/chart/               @[[ github_org ]]/[[ owner_team ]]
+/slo.yaml             @[[ github_org ]]/[[ owner_team ]]
+/.copier-answers.yml  @[[ github_org ]]/[[ owner_team ]]

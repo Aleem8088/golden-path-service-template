@@ -1,0 +1,9 @@
+# Smallest service: no database, no tracing, no signing.
+service_name: hello-api
+description: Minimal golden-path service
+owner_team: platform-team
+github_org: example-org
+port: 8080
+use_postgres: false
+enable_tracing: false
+enable_signing: false

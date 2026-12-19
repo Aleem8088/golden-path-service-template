@@ -1,0 +1,160 @@
+# Defaults are the paved road: safe for production unless you have a reason.
+# See the template's docs/paved-road.md for why each one exists.
+
+team: [[ owner_team ]]
+environment: production
+
+image:
+  repository: [[ image_repository ]]
+  # Defaults to the chart's appVersion. CI deploys pass the git SHA.
+  tag: ""
+  # Optional immutable digest (sha256:...). Takes precedence over tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Ignored when autoscaling.enabled is true.
+replicaCount: 2
+
+containerPort: [[ port ]]
+
+logLevel: INFO
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    # No CPU limit by default: throttling hurts tail latency more than a noisy
+    # neighbour does. Memory is limited because OOM is the safer failure.
+    memory: 256Mi
+
+probes:
+  startup:
+    periodSeconds: 2
+    failureThreshold: 30
+    timeoutSeconds: 2
+  liveness:
+    periodSeconds: 10
+    failureThreshold: 3
+    timeoutSeconds: 2
+  readiness:
+    periodSeconds: 5
+    failureThreshold: 2
+    timeoutSeconds: 3
+
+shutdown:
+  # Time to keep serving after removal from endpoints, before SIGTERM.
+  preStopSleepSeconds: 10
+  # Must exceed preStopSleepSeconds + drainTimeoutSeconds.
+  terminationGracePeriodSeconds: 40
+  # Passed to uvicorn as the in-flight request drain budget.
+  drainTimeoutSeconds: 20
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  privileged: false
+  capabilities:
+    drop: ["ALL"]
+
+networkPolicy:
+  enabled: true
+  # Who may call the service port. Default: any pod in the same namespace.
+  ingressFrom:
+    - podSelector: {}
+  # Prometheus scrapes the same port; allow the monitoring namespace in.
+  metricsFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+  # Allow DNS to kube-dns. Turn off only if you use a node-local resolver rule.
+  allowDNS: true
+  # Extra egress rules (NetworkPolicyEgressRule objects).
+  egress:
+[%- if enable_tracing %]
+    # OTLP/HTTP to the OpenTelemetry collector.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - port: 4318
+          protocol: TCP
+[%- endif %]
+[%- if use_postgres %]
+    # PostgreSQL. Narrow `to:` to your database's CIDR or pods in production.
+    - ports:
+        - port: 5432
+          protocol: TCP
+[%- endif %]
+[%- if not enable_tracing and not use_postgres %] []
+[%- endif %]
+
+serviceMonitor:
+  # Needs the Prometheus Operator CRDs; off by default so plain clusters work.
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  labels: {}
+
+topologySpread:
+  enabled: true
+  maxSkew: 1
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+extraEnv: []
+[%- if enable_tracing %]
+
+tracing:
+  enabled: true
+  otlpEndpoint: http://otel-collector.observability:4318
+  # parentbased_traceidratio honours upstream sampling decisions.
+  sampler: parentbased_traceidratio
+  samplerArg: "0.1"
+[%- endif %]
+[%- if use_postgres %]
+
+database:
+  enabled: true
+  # Secret holding the connection URI (postgresql://...). Create it with your
+  # secrets tooling (External Secrets, Sealed Secrets, ...); never in values.
+  existingSecret: [[ service_name ]]-database
+  secretKey: url
+  poolMinSize: 1
+  poolMaxSize: 10
+[%- endif %]

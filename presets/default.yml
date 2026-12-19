@@ -1,0 +1,9 @@
+# Template defaults: tracing and signing on, no database.
+service_name: catalog-api
+description: Product catalog service
+owner_team: catalog-team
+github_org: example-org
+port: 8080
+use_postgres: false
+enable_tracing: true
+enable_signing: true

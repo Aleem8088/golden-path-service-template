@@ -1,0 +1,109 @@
+# [[ service_name ]] runbook
+
+Owner: `[[ owner_team ]]`. Everything below assumes the release is named
+`[[ service_name ]]` and you have set `NS` to its namespace:
+
+```sh
+NS=<namespace>
+SEL=app.kubernetes.io/name=[[ service_name ]]
+```
+
+## Quick health check
+
+```sh
+kubectl -n "$NS" get deploy,pods,hpa,pdb -l "$SEL"
+kubectl -n "$NS" rollout status deploy/[[ service_name ]]
+helm -n "$NS" test [[ service_name ]]          # calls /readyz through the Service
+kubectl -n "$NS" port-forward svc/[[ service_name ]] 8080:80
+curl -s localhost:8080/readyz                  # per-dependency status
+curl -s localhost:8080/api/v1/info             # which build is running
+```
+
+| Endpoint   | Meaning                                                    |
+|------------|------------------------------------------------------------|
+| `/healthz` | Process can serve HTTP. Liveness + startup probe.          |
+| `/readyz`  | Dependencies reachable[% if use_postgres %] (database)[% endif %]; 503 lists the failing check. |
+| `/metrics` | Prometheus metrics. Not counted in request metrics.        |
+
+## Logs
+
+Logs are JSON, one object per line, with `request_id`[% if enable_tracing %] and `trace_id`[% endif %] on
+request-scoped lines. Callers can pass `X-Request-ID`; it is echoed back.
+
+```sh
+kubectl -n "$NS" logs -l "$SEL" --tail=200 --prefix | jq -R 'fromjson? // .'
+# only errors
+kubectl -n "$NS" logs -l "$SEL" --tail=2000 | jq -c 'select(.level=="ERROR")'
+# one request across pods
+kubectl -n "$NS" logs -l "$SEL" --tail=5000 | jq -c 'select(.request_id=="<id>")'
+```
+
+## Alerts
+
+Alerts are generated from `slo.yaml` (`make slo-rules`). Page alerts fire on a
+fast burn of the 30-day error budget; ticket alerts fire on a slow burn.
+
+### High error rate
+
+SLI: share of requests (excluding probes and scrapes) answered with 5xx.
+
+1. Was there a deploy in the last hour? `helm -n "$NS" history [[ service_name ]]`.
+   If the error rate started with it, roll back first and investigate after:
+   `helm -n "$NS" rollback [[ service_name ]] <previous-revision> --wait`.
+2. Which routes fail?
+   `sum by (route, status_code) (rate(http_requests_total{job="[[ service_name ]]",status_code=~"5.."}[5m]))`
+3. Read the matching error logs (see above); `exception` holds the traceback.
+[%- if use_postgres %]
+4. If `/readyz` shows `"database": "failing"` the database is unreachable or
+   the pool is exhausted. See [Database](#database).
+[%- endif %]
+
+### High latency
+
+SLI: share of requests slower than 500 ms.
+
+1. p99 by route:
+   `histogram_quantile(0.99, sum by (le, route) (rate(http_request_duration_seconds_bucket{job="[[ service_name ]]"}[5m])))`
+2. CPU throttling or saturation? `kubectl -n "$NS" top pods -l "$SEL"` and the HPA
+   status: `kubectl -n "$NS" describe hpa [[ service_name ]]`. If the HPA is at
+   `maxReplicas`, raise it temporarily: `helm upgrade --reuse-values --set autoscaling.maxReplicas=<n>`.
+3. In-flight requests piling up: `http_requests_in_flight{job="[[ service_name ]]"}`.
+[%- if enable_tracing %]
+4. Find a slow trace in your tracing backend by `service.name=[[ service_name ]]`
+   and the route; logs carry the same `trace_id`.
+[%- endif %]
+
+## Pods not becoming ready
+
+- `kubectl -n "$NS" describe pod <pod>`: look at events and probe failures.
+- Crash on start with a `ValidationError` in the logs means configuration is
+  wrong. Every setting is an `APP_*` environment variable validated at startup
+  (`src/[[ package_name ]]/config.py`).
+- `CreateContainerConfigError` usually means a referenced Secret is missing.
+- `readOnlyRootFilesystem` is on: code that writes outside `/tmp` will fail.
+
+## Graceful shutdown and rollouts
+
+On termination the pod sleeps `shutdown.preStopSleepSeconds` (10s) while it is
+removed from endpoints, then uvicorn drains in-flight requests for up to
+`shutdown.drainTimeoutSeconds` (20s). If clients see connection resets during
+deploys, raise the preStop sleep (and `terminationGracePeriodSeconds` with it).
+Rollouts use `maxUnavailable: 0`; the PDB allows one voluntary disruption at a time.
+[%- if use_postgres %]
+
+## Database
+
+- Connection URI comes from Secret `[[ service_name ]]-database` key `url`
+  (chart values `database.existingSecret` / `database.secretKey`).
+- The pool opens lazily: the service starts and stays live while the database
+  is down, but `/readyz` returns 503 so it receives no traffic.
+- NetworkPolicy egress must allow the database (`networkPolicy.egress`).
+  Test from a debug pod in the same namespace if in doubt.
+- Pool size per pod is `database.poolMaxSize` (default 10). Multiply by
+  `autoscaling.maxReplicas` before raising it and compare with `max_connections`.
+[%- endif %]
+
+## Escalation
+
+Page `[[ owner_team ]]` via the alert routing. Include the alert, the time it
+started, the last deploy revision and the failing route(s).

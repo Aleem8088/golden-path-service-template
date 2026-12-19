@@ -1,0 +1,12 @@
+apiVersion: v2
+name: [[ service_name ]]
+description: [[ description | tojson ]]
+type: application
+version: 0.1.0
+# Overridden at deploy time with the image tag (git SHA) built by CI.
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"
+maintainers:
+  - name: [[ owner_team ]]
+annotations:
+  golden-path/template: golden-path-service-template

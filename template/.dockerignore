@@ -1,0 +1,6 @@
+# Build context is allow-listed: only what the Dockerfile copies goes in.
+*
+!requirements.txt
+!src/
+**/__pycache__
+**/*.pyc

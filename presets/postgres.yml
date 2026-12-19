@@ -1,0 +1,9 @@
+# Database without tracing, on a non-default port.
+service_name: ledger-svc
+description: Double-entry ledger backed by PostgreSQL
+owner_team: payments-team
+github_org: Example-Org
+port: 9000
+use_postgres: true
+enable_tracing: false
+enable_signing: false

@@ -1,0 +1,57 @@
+"""OpenTelemetry tracing.
+
+Exporter endpoint, headers and sampler are read by the SDK from the standard
+OTEL_* environment variables, so the same image works against any collector.
+"""
+
+import logging
+
+from fastapi import FastAPI
+from opentelemetry import trace
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter
+
+from .config import Settings
+from .logs import register_context_provider
+
+logger = logging.getLogger(__name__)
+
+EXCLUDED_URLS = "healthz,readyz,metrics"
+
+
+def _trace_context() -> dict[str, str]:
+    span_context = trace.get_current_span().get_span_context()
+    if not span_context.is_valid:
+        return {}
+    return {
+        "trace_id": format(span_context.trace_id, "032x"),
+        "span_id": format(span_context.span_id, "016x"),
+    }
+
+
+def setup_tracing(
+    app: FastAPI, settings: Settings, exporter: SpanExporter | None = None
+) -> TracerProvider:
+    """Instrument ``app`` and return the provider so shutdown can flush it."""
+    resource = Resource.create(
+        {
+            "service.name": settings.service_name,
+            "service.version": settings.version,
+            "deployment.environment.name": settings.environment,
+        }
+    )
+    provider = TracerProvider(resource=resource)
+    provider.add_span_processor(BatchSpanProcessor(exporter or OTLPSpanExporter()))
+
+    # The global provider can only be set once per process; later apps (tests)
+    # still get their own provider passed explicitly to the instrumentor.
+    if isinstance(trace.get_tracer_provider(), trace.ProxyTracerProvider):
+        trace.set_tracer_provider(provider)
+
+    FastAPIInstrumentor.instrument_app(app, tracer_provider=provider, excluded_urls=EXCLUDED_URLS)
+    register_context_provider(_trace_context)
+    logger.info("tracing enabled")
+    return provider

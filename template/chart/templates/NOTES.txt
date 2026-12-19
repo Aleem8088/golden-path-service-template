@@ -1,0 +1,12 @@
+{{ include "svc.fullname" . }} {{ include "svc.imageTag" . }} is deployed to {{ .Release.Namespace }}.
+
+Check it:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "svc.fullname" . }}
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "svc.fullname" . }} 8080:{{ .Values.service.port }}
+  curl -s localhost:8080/readyz
+{{- if .Values.networkPolicy.enabled }}
+
+A NetworkPolicy restricts ingress to this namespace (and the monitoring
+namespace for scrapes) and egress to DNS plus `networkPolicy.egress`.
+{{- end }}

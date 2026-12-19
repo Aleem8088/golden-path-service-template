@@ -1,0 +1,41 @@
+PYTHON ?= python3
+IMAGE ?= [[ image_repository ]]:dev
+KUBE_VERSION ?= 1.35.0
+SLOTH_IMAGE ?= ghcr.io/slok/sloth:v0.16.0
+
+.PHONY: install lint fmt typecheck test check run docker-build helm-lint slo-rules
+
+install: ## Install runtime + dev dependencies into the active environment
+	$(PYTHON) -m pip install -r requirements-dev.txt
+
+lint: ## Ruff lint and format check
+	$(PYTHON) -m ruff check .
+	$(PYTHON) -m ruff format --check .
+
+fmt: ## Apply ruff fixes and formatting
+	$(PYTHON) -m ruff check --fix .
+	$(PYTHON) -m ruff format .
+
+typecheck:
+	$(PYTHON) -m mypy
+
+test:
+	$(PYTHON) -m pytest
+
+check: lint typecheck test helm-lint
+
+run: ## Run locally with reload-free uvicorn, JSON logs
+	PYTHONPATH=src $(PYTHON) -m [[ package_name ]]
+
+docker-build:
+	docker build --build-arg VERSION=$$(git rev-parse --short HEAD 2>/dev/null || echo dev) -t $(IMAGE) .
+
+helm-lint: ## helm lint + schema validation of rendered manifests (needs kubeconform)
+	helm lint --strict chart
+	helm template [[ service_name ]] chart --set serviceMonitor.enabled=true \
+	  | kubeconform -strict -summary -kubernetes-version $(KUBE_VERSION) \
+	      -schema-location default \
+	      -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+
+slo-rules: ## Generate Prometheus recording + alerting rules from slo.yaml
+	docker run --rm -v "$$(pwd)":/work -w /work $(SLOTH_IMAGE) generate -i slo.yaml -o slo-rules.yaml

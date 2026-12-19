@@ -1,0 +1,62 @@
+# [[ service_name ]]
+
+[[ description ]]
+
+Owned by `[[ owner_team ]]`. Generated from
+[golden-path-service-template](https://github.com/Aleem8088/golden-path-service-template);
+run `copier update` to pull in template improvements (see below).
+
+## Run it
+
+```sh
+python -m venv .venv && . .venv/bin/activate
+make install
+make check          # ruff, mypy, pytest, helm lint + kubeconform
+make run            # http://localhost:[[ port ]]/docs
+```
+[%- if use_postgres %]
+
+`make run` needs `APP_DATABASE_URL=postgresql://...` (an `.env` file works).
+[%- endif %]
+
+## What is already wired up
+
+| Concern | Where |
+|---|---|
+| Liveness / readiness | `/healthz`, `/readyz` in `src/[[ package_name ]]/health.py` |
+| Config | `APP_*` env vars, validated in `src/[[ package_name ]]/config.py` |
+| Logs | JSON lines with request id[% if enable_tracing %] and trace id[% endif %] (`logs.py`) |
+| Metrics | `/metrics`: `http_requests_total`, `http_request_duration_seconds`, `http_requests_in_flight`, `app_build_info` |
+[%- if enable_tracing %]
+| Tracing | OpenTelemetry, OTLP/HTTP, configured by standard `OTEL_*` env vars |
+[%- endif %]
+[%- if use_postgres %]
+| Database | psycopg 3 async pool, readiness check (`db.py`) |
+[%- endif %]
+| Shutdown | preStop sleep + uvicorn drain + lifespan cleanup (`__main__.py`) |
+| Container | `Dockerfile`: multi-stage, non-root (uid 10001), read-only root FS friendly |
+| Kubernetes | `chart/`: probes, resources, HPA, PDB, NetworkPolicy, ServiceMonitor toggle |
+| CI | `.github/workflows/ci.yml`: tests, lint, helm, image build, Trivy, SBOM[% if enable_signing %], cosign signing on main[% endif %] |
+| SLOs | `slo.yaml` (Sloth); `make slo-rules` generates Prometheus rules |
+| Ops | `docs/runbook.md`, `catalog-info.yaml` (Backstage), `CODEOWNERS` |
+
+## Deploy
+
+```sh
+helm upgrade --install [[ service_name ]] chart \
+  --namespace <ns> \
+  --set image.tag=<git-sha>
+[%- if use_postgres %]
+# expects Secret [[ service_name ]]-database with key `url`
+[%- endif %]
+```
+
+## Updating from the template
+
+```sh
+copier update --defaults      # re-applies the template at its latest tag
+git diff                      # review; conflicts are left as inline markers or .rej files
+```
+
+Keep `.copier-answers.yml` committed; it records which template version this
+service is on.

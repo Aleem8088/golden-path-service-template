@@ -1,0 +1,57 @@
+[%- set alert_prefix = service_name.replace('-', ' ').title().replace(' ', '') -%]
+# Service level objectives in Sloth format (https://sloth.dev).
+# `make slo-rules` turns this into Prometheus recording + multi-window,
+# multi-burn-rate alerting rules. Metrics come from src/[[ package_name ]]/metrics.py;
+# probe and /metrics traffic is not recorded, so it cannot inflate the SLI.
+version: prometheus/v1
+service: [[ service_name ]]
+labels:
+  owner: [[ owner_team ]]
+slos:
+  - name: requests-availability
+    objective: 99.9
+    description: "99.9% of HTTP requests over 30 days do not fail with a 5xx."
+    sli:
+      events:
+        error_query: sum(rate(http_requests_total{job="[[ service_name ]]",status_code=~"5.."}[{{.window}}]))
+        total_query: sum(rate(http_requests_total{job="[[ service_name ]]"}[{{.window}}]))
+    alerting:
+      name: [[ alert_prefix ]]HighErrorRate
+      labels:
+        category: availability
+        team: [[ owner_team ]]
+      annotations:
+        summary: "[[ service_name ]] is burning its availability error budget"
+        runbook_url: "https://github.com/[[ github_org ]]/[[ service_name ]]/blob/main/docs/runbook.md#high-error-rate"
+      page_alert:
+        labels:
+          severity: page
+      ticket_alert:
+        labels:
+          severity: ticket
+
+  - name: requests-latency
+    objective: 99.0
+    description: "99% of HTTP requests over 30 days complete in under 500ms."
+    sli:
+      events:
+        # Slow requests = all requests minus those in the <=0.5s bucket.
+        error_query: >-
+          sum(rate(http_request_duration_seconds_count{job="[[ service_name ]]"}[{{.window}}]))
+          -
+          sum(rate(http_request_duration_seconds_bucket{job="[[ service_name ]]",le="0.5"}[{{.window}}]))
+        total_query: sum(rate(http_request_duration_seconds_count{job="[[ service_name ]]"}[{{.window}}]))
+    alerting:
+      name: [[ alert_prefix ]]HighLatency
+      labels:
+        category: latency
+        team: [[ owner_team ]]
+      annotations:
+        summary: "[[ service_name ]] is burning its latency error budget"
+        runbook_url: "https://github.com/[[ github_org ]]/[[ service_name ]]/blob/main/docs/runbook.md#high-latency"
+      page_alert:
+        labels:
+          severity: page
+      ticket_alert:
+        labels:
+          severity: ticket

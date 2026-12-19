@@ -1,0 +1,63 @@
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from [[ package_name ]] import app as app_module
+from [[ package_name ]].config import Settings
+
+TEST_SETTINGS: dict[str, Any] = {
+    "environment": "local",
+    "version": "test",
+[%- if use_postgres %]
+    # Unit tests never reach this address; the pool is replaced below.
+    "database_url": "postgresql://test:test@127.0.0.1:1/test",
+[%- endif %]
+}
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+def base_settings() -> dict[str, Any]:
+    return dict(TEST_SETTINGS)
+
+
+@pytest.fixture
+def settings(base_settings: dict[str, Any]) -> Settings:
+    return Settings(**base_settings)
+
+
+@pytest.fixture
+[%- if use_postgres %]
+def app(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
+    class FakePool:
+        name = "fake"
+
+        async def close(self) -> None:
+            return None
+
+    async def fake_open(pool: object) -> None:
+        return None
+
+    async def fake_ping(pool: object, max_wait_s: float) -> None:
+        return None
+
+    monkeypatch.setattr(app_module, "create_pool", lambda settings: FakePool())
+    monkeypatch.setattr(app_module, "open_pool", fake_open)
+    monkeypatch.setattr(app_module, "ping", fake_ping)
+[%- else %]
+def app(settings: Settings) -> FastAPI:
+[%- endif %]
+    return app_module.create_app(settings)
+
+
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    with TestClient(app) as test_client:  # runs the lifespan
+        yield test_client
