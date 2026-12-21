@@ -9,6 +9,11 @@ means probes, JSON logs, metrics, tracing, a hardened container, a Helm chart
 with HPA/PDB/NetworkPolicy, a signed-image CI pipeline, SLOs, a runbook and a
 Backstage entry, all already working before anyone writes business logic.
 
+![How golden-path-service-template works: animated data flow](docs/img/how-it-works.svg)
+
+[Read the full write-up](docs/blog.md). For sharing, there is a GIF version at
+[docs/img/how-it-works.gif](docs/img/how-it-works.gif).
+
 I built this from scratch as a portfolio project. The services it renders are
 sample services (`hello-api`, `orders-api`, ...), not anything running in
 production.

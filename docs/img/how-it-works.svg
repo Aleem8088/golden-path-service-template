@@ -1,0 +1,327 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 960" width="1200" height="960" font-family="-apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title>How golden-path-service-template works: animated data flow</title>
+<desc>Animated diagram of the golden-path-service-template flow, one loop every 16 seconds. 1 Answer: a developer runs copier copy and answers eight questions (service name, team, port, PostgreSQL, tracing, signing). 2 Validate: the validators in copier.yml check every answer; an invalid answer raises an error and nothing is written. 3 Render: Copier renders template/ into a new service repo: the FastAPI app, tests, Dockerfile, Helm chart, CI workflow, slo.yaml, runbook, catalog-info.yaml, CODEOWNERS and .copier-answers.yml. 4 Push to CI: a push or pull request starts the generated workflow; the test and lint, helm lint and kubeconform, and build, scan and SBOM jobs run in parallel. 5 Gate: the publish job needs all three and only runs on pushes to main. 6 Push and sign: the image is pushed to GHCR, signed with cosign keyless and given an SBOM attestation. 7 Deploy: the Helm chart installs the image on Kubernetes with probes, HPA, PDB and a default-deny NetworkPolicy. 8 Observe and own: Prometheus scrapes /metrics against the Sloth SLOs, and Backstage reads catalog-info.yaml. 9 copier update: a new template release is three-way merged into the service, keeping local edits.</desc>
+<defs>
+<style>
+.bg{fill:#ffffff}
+.title{font-size:34px;font-weight:800;fill:#111827}
+.accent{fill:#dc2626}
+.subtitle{font-size:15px;fill:#4b5563}
+.card{fill:#ffffff}
+.card-title{font-size:14px;font-weight:700;fill:#ffffff}
+.card-text{font-size:11.5px;fill:#374151}
+.hint{font-size:11px;fill:#6b7280}
+.mono{font-family:Consolas,'SF Mono',Menlo,'Liberation Mono',monospace;font-size:11.5px;fill:#111827}
+.monos{font-family:Consolas,'SF Mono',Menlo,'Liberation Mono',monospace;font-size:11px;fill:#374151}
+.lbl{font-size:11px;fill:#374151;font-weight:600}
+.zone{font-size:11px;font-weight:800;fill:#64748b;letter-spacing:.06em}
+.jt{font-size:13px;font-weight:700;fill:#111827}
+.chip{font-size:11px;font-weight:700}
+.req{fill:none;stroke:#dc2626;stroke-width:2.2;stroke-dasharray:7 5;animation:dash 1s linear infinite}
+.res{fill:none;stroke:#2563eb;stroke-width:2.2;stroke-dasharray:7 5;animation:dash 1s linear infinite}
+.int{fill:none;stroke:#374151;stroke-width:1.8;stroke-dasharray:4 4;animation:dash 1.4s linear infinite}
+.fail{fill:none;stroke:#db2777;stroke-width:2;stroke-dasharray:3 4;animation:dash 1.4s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-24}}
+.badge{fill:#dc2626}
+.badge-t{font-size:13px;font-weight:800;fill:#fff;text-anchor:middle;dominant-baseline:central}
+.tl-t{font-size:11px;fill:#374151;text-anchor:middle}
+.legend{font-size:12px;fill:#374151}
+.foot{font-size:11px;fill:#6b7280}
+</style>
+<marker id="aReq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+<marker id="aRes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+<marker id="aInt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#374151"/></marker>
+<marker id="aFail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#db2777"/></marker>
+<filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity="0.12"/></filter>
+<radialGradient id="pktReq"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#ef4444"/><stop offset="1" stop-color="#ef4444" stop-opacity="0"/></radialGradient>
+<radialGradient id="pktRes"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#3b82f6"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>
+<radialGradient id="pktInt"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#374151"/><stop offset="1" stop-color="#374151" stop-opacity="0"/></radialGradient>
+<g id="tick"><path d="M-4,0 L-1,3 L4,-3" fill="none" stroke="#16a34a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g id="doc"><path d="M0,0 H6 L9,3 V12 H0 Z" fill="none" stroke="#16a34a" stroke-width="1.3"/></g>
+</defs>
+<rect class="bg" width="1200" height="960"/>
+<text x="40" y="56" class="title">How <tspan class="accent">golden-path-service-template</tspan> works</text>
+<text x="40" y="86" class="subtitle">One <tspan font-weight="700">copier copy</tspan> gives a new service its app, tests, Helm chart, signed-image CI, SLOs and runbook. One <tspan font-weight="700">copier update</tspan> keeps it current.</text>
+<text x="1160" y="30" class="foot" text-anchor="end">github.com/Aleem8088/golden-path-service-template</text>
+<rect x="28" y="106" width="800" height="262" rx="16" fill="#f8fafc" stroke="#e2e8f0"/>
+<text x="46" y="125" class="zone">SCAFFOLD · copier copy</text>
+<rect x="28" y="388" width="800" height="244" rx="16" fill="#f8fafc" stroke="#e2e8f0"/>
+<text x="46" y="407" class="zone">CI PIPELINE · GENERATED .github/workflows/ci.yml · permissions: {}</text>
+<rect x="28" y="652" width="258" height="166" rx="16" fill="#faf5ff" stroke="#ede9fe"/>
+<text x="46" y="671" class="zone">REGISTRY</text>
+<rect x="302" y="652" width="526" height="166" rx="16" fill="#eff6ff" stroke="#dbeafe"/>
+<text x="320" y="671" class="zone">CLUSTER</text>
+<rect x="888" y="652" width="282" height="166" rx="16" fill="#f0fdfa" stroke="#ccfbf1"/>
+<text x="906" y="671" class="zone">OWNERSHIP</text>
+<g filter="url(#shadow)">
+<rect class="card" x="48" y="138" width="208" height="128" rx="12" stroke="#6366f1" stroke-width="2"/>
+<rect x="48" y="138" width="208" height="30" rx="12" fill="#6366f1"/>
+<rect x="48" y="154" width="208" height="14" fill="#6366f1"/>
+</g>
+<text x="62" y="158" class="card-title">Developer</text>
+<g transform="translate(62,182)" fill="none" stroke="#6366f1" stroke-width="2"><rect x="0" y="0" width="34" height="26" rx="4"/><path d="M7 9 L12 13 L7 17"/><path d="M15 18 H24"/></g>
+<text x="108" y="190" class="monos">$ copier copy</text><text x="108" y="208" class="monos">  … orders-api</text><text x="108" y="230" class="card-text">8 questions, or a</text><text x="108" y="248" class="card-text">preset answer file</text>
+<g filter="url(#shadow)">
+<rect class="card" x="316" y="138" width="216" height="128" rx="12" stroke="#0ea5e9" stroke-width="2"/>
+<rect x="316" y="138" width="216" height="30" rx="12" fill="#0ea5e9"/>
+<rect x="316" y="154" width="216" height="14" fill="#0ea5e9"/>
+</g>
+<text x="330" y="158" class="card-title">copier.yml validators</text>
+<g transform="translate(496,145)" fill="none" stroke="#fff" stroke-width="1.6"><rect x="0" y="1" width="14" height="16" rx="2"/><path d="M4 6 H10 M4 10 H10 M4 14 H8"/></g>
+<rect x="330" y="181" width="12" height="12" rx="3" fill="none" stroke="#cbd5e1" stroke-width="1.4"/>
+<text x="350" y="191" class="monos">service_name:</text>
+<text x="446" y="191" class="mono" font-weight="700" opacity="0">orders-api<animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.075;0.083;0.995;1"/></text>
+<use href="#tick" x="336" y="187" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.115;0.123;0.995;1"/></use>
+<rect x="330" y="201" width="12" height="12" rx="3" fill="none" stroke="#cbd5e1" stroke-width="1.4"/>
+<text x="350" y="211" class="monos">owner_team:</text>
+<text x="446" y="211" class="mono" font-weight="700" opacity="0">orders-team<animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.085;0.093;0.995;1"/></text>
+<use href="#tick" x="336" y="207" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.125;0.133;0.995;1"/></use>
+<rect x="330" y="221" width="12" height="12" rx="3" fill="none" stroke="#cbd5e1" stroke-width="1.4"/>
+<text x="350" y="231" class="monos">port:</text>
+<text x="446" y="231" class="mono" font-weight="700" opacity="0">8080<animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.095;0.103;0.995;1"/></text>
+<use href="#tick" x="336" y="227" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.135;0.143;0.995;1"/></use>
+<rect x="330" y="241" width="12" height="12" rx="3" fill="none" stroke="#cbd5e1" stroke-width="1.4"/>
+<text x="350" y="251" class="monos">use_postgres:</text>
+<text x="446" y="251" class="mono" font-weight="700" opacity="0">true<animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.105;0.113;0.995;1"/></text>
+<use href="#tick" x="336" y="247" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.145;0.153;0.995;1"/></use>
+<g filter="url(#shadow)">
+<rect class="card" x="592" y="138" width="216" height="128" rx="12" stroke="#dc2626" stroke-width="2"/>
+<rect x="592" y="138" width="216" height="30" rx="12" fill="#dc2626"/>
+<rect x="592" y="154" width="216" height="14" fill="#dc2626"/>
+</g>
+<text x="606" y="158" class="card-title">template/</text>
+<g transform="translate(606,182)" fill="none" stroke="#dc2626" stroke-width="2"><rect x="8" y="0" width="22" height="28" rx="2"/><path d="M4 4 V32 H26"/><path d="M13 8 H25 M13 14 H25 M13 20 H21"/></g>
+<text x="652" y="190" class="card-text">[[ ]] and [% %] delimiters</text><text x="652" y="208" class="card-text">Helm {{ }} copied as-is</text><text x="652" y="226" class="card-text">db.py, tracing.py only</text><text x="652" y="244" class="card-text">when you answer yes</text>
+<rect x="742" y="145" width="56" height="17" rx="8.5" fill="#ffffff" opacity="0.95"/>
+<text x="770" y="157.5" class="chip" fill="#dc2626" text-anchor="middle">v0.1.0<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.83"/></text>
+<text x="770" y="157.5" class="chip" fill="#2563eb" text-anchor="middle" opacity="0">v0.2.0<animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.83;0.838;0.995;1"/></text>
+<path class="fail" d="M424,268 L424,306" marker-end="url(#aFail)"/>
+<rect x="316" y="310" width="216" height="44" rx="10" fill="#fdf2f8" stroke="#db2777" stroke-width="1.5"/>
+<g transform="translate(332,324)" stroke="#db2777" stroke-width="2.2" stroke-linecap="round"><path d="M0 0 L10 10 M10 0 L0 10"/></g>
+<text x="352" y="328" class="card-text" style="fill:#9d174d;font-weight:700">Invalid answer: ValueError</text>
+<text x="352" y="345" class="card-text" style="fill:#9d174d">nothing is written to disk</text>
+<g filter="url(#shadow)">
+<rect class="card" x="908" y="138" width="242" height="474" rx="12" stroke="#16a34a" stroke-width="2"/>
+<rect x="908" y="138" width="242" height="30" rx="12" fill="#16a34a"/>
+<rect x="908" y="154" width="242" height="14" fill="#16a34a"/>
+</g>
+<text x="922" y="158" class="card-title">orders-api/ (generated)</text>
+<g transform="translate(1118,145)" fill="none" stroke="#fff" stroke-width="1.6"><path d="M0 3 H6 L8 5 H16 V15 H0 Z"/></g>
+<rect x="924" y="183" width="110" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.285"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="182"/><text x="940" y="192" class="mono">src/orders_api/</text><text x="1138" y="192" class="hint" text-anchor="end">FastAPI app</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.285;0.293;0.995;1"/></g>
+<rect x="924" y="210" width="110" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.294"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="209"/><text x="940" y="219" class="mono">tests/</text><text x="1138" y="219" class="hint" text-anchor="end">pytest + SIGTERM</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.294;0.302;0.995;1"/></g>
+<rect x="924" y="237" width="110" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.303"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="236"/><text x="940" y="246" class="mono">Dockerfile</text><text x="1138" y="246" class="hint" text-anchor="end">uid 10001</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.303;0.311;0.995;1"/></g>
+<rect x="924" y="264" width="110" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.312"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="263"/><text x="940" y="273" class="mono">chart/</text><text x="1138" y="273" class="hint" text-anchor="end">HPA, PDB, NetPol</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.312;0.32;0.995;1"/></g>
+<rect x="924" y="291" width="150" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.321"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="290"/><text x="940" y="300" class="mono">.github/workflows/ci.yml</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.321;0.329;0.995;1"/></g>
+<rect x="924" y="318" width="110" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.33"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="317"/><text x="940" y="327" class="mono">slo.yaml</text><text x="1138" y="327" class="hint" text-anchor="end">Sloth SLOs</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.33;0.338;0.995;1"/></g>
+<rect x="924" y="345" width="150" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.339"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="344"/><text x="940" y="354" class="mono">docs/runbook.md</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.339;0.347;0.995;1"/></g>
+<rect x="924" y="372" width="110" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.348"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="371"/><text x="940" y="381" class="mono">catalog-info.yaml</text><text x="1138" y="381" class="hint" text-anchor="end">Backstage</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.348;0.356;0.995;1"/></g>
+<rect x="924" y="399" width="150" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.357"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="398"/><text x="940" y="408" class="mono">.github/CODEOWNERS</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.357;0.365;0.995;1"/></g>
+<rect x="924" y="426" width="150" height="9" rx="4.5" fill="#e5e7eb"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.366"/></rect>
+<g opacity="0"><use href="#doc" x="924" y="425"/><text x="940" y="435" class="mono">.copier-answers.yml</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.366;0.374;0.995;1"/></g>
+<line x1="924" y1="468" x2="1136" y2="468" stroke="#e5e7eb"/>
+<text x="924" y="492" class="hint">template version (_commit)</text>
+<rect x="1080" y="479" width="56" height="18" rx="9" fill="#f1f5f9" stroke="#cbd5e1"/>
+<g opacity="0"><text x="1108" y="492" class="chip" fill="#16a34a" text-anchor="middle">v0.1.0</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.285;0.9"/></g>
+<text x="1108" y="492" class="chip" fill="#2563eb" text-anchor="middle" opacity="0">v0.2.0<animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.9;0.908;0.995;1"/></text>
+<text x="924" y="518" class="card-text" style="fill:#1d4ed8;font-weight:700" opacity="0">3-way merge, local edits kept<animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.91;0.918;0.995;1"/></text>
+<text x="924" y="590" class="monos" style="fill:#6b7280">$ make lint typecheck test</text>
+<g filter="url(#shadow)">
+<rect class="card" x="48" y="420" width="240" height="192" rx="12" stroke="#334155" stroke-width="2"/>
+<rect x="48" y="420" width="240" height="30" rx="12" fill="#334155"/>
+<rect x="48" y="436" width="240" height="14" fill="#334155"/>
+</g>
+<text x="62" y="440" class="card-title">publish job (main only)</text>
+<g transform="translate(62,462)" fill="none" stroke="#334155" stroke-width="2"><path d="M17 2 L30 7 V16 C30 24 24 29 17 32 C10 29 4 24 4 16 V7 Z"/><path d="M17 23 V11 M12 15 L17 10 L22 15"/></g>
+<text x="108" y="472" class="monos">if: push to main</text><text x="108" y="490" class="monos">packages: write</text><text x="108" y="508" class="monos">id-token: write</text><text x="62" y="532" class="card-text">build-push :sha and :main</text><text x="62" y="550" class="card-text">cosign sign (keyless OIDC)</text><text x="62" y="568" class="card-text">cosign attest SPDX SBOM</text><text x="62" y="586" class="card-text">provenance mode=max</text>
+<g filter="url(#shadow)"><rect x="568" y="420" width="240" height="48" rx="10" fill="#fff" stroke="#334155" stroke-width="1.6"/></g>
+<rect x="568" y="420" width="6" height="48" rx="3" fill="#334155"/>
+<text x="610" y="440" class="jt">test and lint</text>
+<text x="610" y="457" class="hint">ruff · mypy --strict · pytest</text>
+<circle cx="590" cy="444" r="8" fill="none" stroke="#cbd5e1" stroke-width="2"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.44"/></circle>
+<g opacity="0"><circle cx="590" cy="444" r="8" fill="none" stroke="#e5e7eb" stroke-width="2.4"/><path d="M590,436 A8,8 0 0 1 598,444" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 590 444" to="360 590 444" dur="0.8s" repeatCount="indefinite"/></path><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.44;0.48"/></g>
+<g opacity="0"><circle cx="590" cy="444" r="9" fill="#16a34a"/><path d="M585.5,444 L588.5,447 L594.5,440.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.48;0.488;0.995;1"/></g>
+<g filter="url(#shadow)"><rect x="568" y="492" width="240" height="48" rx="10" fill="#fff" stroke="#334155" stroke-width="1.6"/></g>
+<rect x="568" y="492" width="6" height="48" rx="3" fill="#334155"/>
+<text x="610" y="512" class="jt">helm lint and kubeconform</text>
+<text x="610" y="529" class="hint">helm lint --strict · kubeconform</text>
+<circle cx="590" cy="516" r="8" fill="none" stroke="#cbd5e1" stroke-width="2"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.44"/></circle>
+<g opacity="0"><circle cx="590" cy="516" r="8" fill="none" stroke="#e5e7eb" stroke-width="2.4"/><path d="M590,508 A8,8 0 0 1 598,516" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 590 516" to="360 590 516" dur="0.8s" repeatCount="indefinite"/></path><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.44;0.465"/></g>
+<g opacity="0"><circle cx="590" cy="516" r="9" fill="#16a34a"/><path d="M585.5,516 L588.5,519 L594.5,512.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.465;0.473;0.995;1"/></g>
+<g filter="url(#shadow)"><rect x="568" y="564" width="240" height="48" rx="10" fill="#fff" stroke="#334155" stroke-width="1.6"/></g>
+<rect x="568" y="564" width="6" height="48" rx="3" fill="#334155"/>
+<text x="610" y="584" class="jt">build, scan, SBOM</text>
+<text x="610" y="601" class="hint">docker build · Trivy · SPDX</text>
+<circle cx="590" cy="588" r="8" fill="none" stroke="#cbd5e1" stroke-width="2"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.44"/></circle>
+<g opacity="0"><circle cx="590" cy="588" r="8" fill="none" stroke="#e5e7eb" stroke-width="2.4"/><path d="M590,580 A8,8 0 0 1 598,588" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 590 588" to="360 590 588" dur="0.8s" repeatCount="indefinite"/></path><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.44;0.495"/></g>
+<g opacity="0"><circle cx="590" cy="588" r="9" fill="#16a34a"/><path d="M585.5,588 L588.5,591 L594.5,584.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.495;0.503;0.995;1"/></g>
+<g filter="url(#shadow)">
+<rect class="card" x="48" y="684" width="216" height="116" rx="12" stroke="#7c3aed" stroke-width="2"/>
+<rect x="48" y="684" width="216" height="30" rx="12" fill="#7c3aed"/>
+<rect x="48" y="700" width="216" height="14" fill="#7c3aed"/>
+</g>
+<text x="62" y="704" class="card-title">GHCR</text>
+<g transform="translate(62,726)" fill="none" stroke="#7c3aed" stroke-width="2" stroke-linejoin="round"><path d="M16 0 L32 8 V26 L16 34 L0 26 V8 Z"/><path d="M0 8 L16 16 L32 8 M16 16 V34"/></g>
+<text x="106" y="734" class="monos">ghcr.io/example-org/</text><text x="106" y="751" class="monos">orders-api@sha256…</text>
+<g opacity="0"><rect x="62" y="769" width="52" height="20" rx="10" fill="#f5f3ff" stroke="#7c3aed"/><text x="88.0" y="783" class="chip" fill="#6d28d9" text-anchor="middle">pushed</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.635;0.643;0.995;1"/></g>
+<g opacity="0"><rect x="120" y="769" width="52" height="20" rx="10" fill="#f5f3ff" stroke="#7c3aed"/><text x="146.0" y="783" class="chip" fill="#6d28d9" text-anchor="middle">signed</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.65;0.658;0.995;1"/></g>
+<g opacity="0"><rect x="178" y="769" width="64" height="20" rx="10" fill="#f5f3ff" stroke="#7c3aed"/><text x="210.0" y="783" class="chip" fill="#6d28d9" text-anchor="middle">attested</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.665;0.673;0.995;1"/></g>
+<g filter="url(#shadow)">
+<rect class="card" x="324" y="684" width="240" height="116" rx="12" stroke="#326ce5" stroke-width="2"/>
+<rect x="324" y="684" width="240" height="30" rx="12" fill="#326ce5"/>
+<rect x="324" y="700" width="240" height="14" fill="#326ce5"/>
+</g>
+<text x="338" y="704" class="card-title">Kubernetes</text>
+<text x="392" y="734" class="card-text">Deployment, Service,</text><text x="392" y="751" class="card-text">HPA 2–6, PDB,</text><text x="392" y="768" class="card-text">NetworkPolicy deny-all,</text><text x="392" y="785" class="card-text">probes /healthz /readyz</text>
+<rect x="340" y="724" width="36" height="24" rx="5" fill="none" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<g opacity="0"><rect x="340" y="724" width="36" height="24" rx="5" fill="#eff6ff" stroke="#326ce5" stroke-width="1.8"/><text x="358" y="740" class="chip" fill="#326ce5" text-anchor="middle">pod</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.735;0.743;0.995;1"/></g>
+<rect x="340" y="756" width="36" height="24" rx="5" fill="none" stroke="#cbd5e1" stroke-dasharray="3 3"/>
+<g opacity="0"><rect x="340" y="756" width="36" height="24" rx="5" fill="#eff6ff" stroke="#326ce5" stroke-width="1.8"/><text x="358" y="772" class="chip" fill="#326ce5" text-anchor="middle">pod</text><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.75;0.758;0.995;1"/></g>
+<rect x="468" y="690" width="88" height="18" rx="9" fill="#ffffff"/>
+<text x="512" y="703" class="chip" fill="#6b7280" text-anchor="middle">not deployed<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.7"/></text>
+<text x="512" y="703" class="chip" fill="#d97706" text-anchor="middle" opacity="0">rolling out<animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.7;0.765"/></text>
+<text x="512" y="703" class="chip" fill="#16a34a" text-anchor="middle" opacity="0">2/2 ready<animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.765;0.773;0.995;1"/></text>
+<g filter="url(#shadow)">
+<rect class="card" x="624" y="684" width="184" height="116" rx="12" stroke="#f59e0b" stroke-width="2"/>
+<rect x="624" y="684" width="184" height="30" rx="12" fill="#f59e0b"/>
+<rect x="624" y="700" width="184" height="14" fill="#f59e0b"/>
+</g>
+<text x="638" y="704" class="card-title">Prometheus + Sloth</text>
+<g transform="translate(638,728)" fill="#f59e0b"><rect x="0" y="18" width="7" height="14"/><rect x="11" y="8" width="7" height="24"/><rect x="22" y="0" width="7" height="32"/></g>
+<text x="676" y="734" class="card-text">scrapes /metrics</text><text x="676" y="751" class="card-text">99.9% non-5xx</text><text x="676" y="768" class="card-text">99% under 500 ms</text><text x="676" y="785" class="card-text">burn-rate alerts</text>
+<g filter="url(#shadow)">
+<rect class="card" x="908" y="684" width="242" height="116" rx="12" stroke="#0d9488" stroke-width="2"/>
+<rect x="908" y="684" width="242" height="30" rx="12" fill="#0d9488"/>
+<rect x="908" y="700" width="242" height="14" fill="#0d9488"/>
+</g>
+<text x="922" y="704" class="card-title">Backstage catalog</text>
+<g transform="translate(922,728)" fill="none" stroke="#0d9488" stroke-width="2"><rect x="0" y="0" width="13" height="13" rx="2"/><rect x="17" y="0" width="13" height="13" rx="2"/><rect x="0" y="17" width="13" height="13" rx="2"/><rect x="17" y="17" width="13" height="13" rx="2"/></g>
+<text x="966" y="734" class="card-text">Component orders-api</text><text x="966" y="752" class="card-text">owner group:orders-team</text><text x="966" y="770" class="card-text">links: runbook, SLOs</text>
+<path id="p1" class="req" d="M256,212 L314,212" marker-end="url(#aReq)"/>
+<path id="p2" class="int" d="M532,212 L590,212" marker-end="url(#aInt)"/>
+<path id="p3" class="req" d="M808,186 L906,186" marker-end="url(#aReq)"/>
+<path id="p4a" class="req" d="M906,516 L872,516 C846,516 840,444 810,444" marker-end="url(#aReq)"/>
+<path id="p4b" class="req" d="M906,516 L810,516" marker-end="url(#aReq)"/>
+<path id="p4c" class="req" d="M906,516 L872,516 C846,516 840,588 810,588" marker-end="url(#aReq)"/>
+<path id="p5a" class="int" d="M568,444 C480,444 420,516 290,516" marker-end="url(#aInt)"/>
+<path id="p5b" class="int" d="M568,516 L290,516" marker-end="url(#aInt)"/>
+<path id="p5c" class="int" d="M568,588 C480,588 420,516 290,516" marker-end="url(#aInt)"/>
+<path id="p6" class="int" d="M168,612 L168,682" marker-end="url(#aInt)"/>
+<path id="p7" class="req" d="M264,742 L322,742" marker-end="url(#aReq)"/>
+<path id="p8a" class="res" d="M564,742 L622,742" marker-end="url(#aRes)"/>
+<path id="p8b" class="res" d="M1029,612 L1029,682" marker-end="url(#aRes)"/>
+<path id="p9" class="res" d="M808,236 L906,236" marker-end="url(#aRes)"/>
+<circle cx="286" cy="186" r="13" class="badge"/><text x="286" y="186" class="badge-t">1</text>
+<text x="286" y="163" class="lbl" text-anchor="middle">answers</text>
+<circle cx="562" cy="186" r="13" class="badge"/><text x="562" y="186" class="badge-t">2</text>
+<text x="562" y="163" class="lbl" text-anchor="middle">valid</text>
+<circle cx="858" cy="160" r="13" class="badge"/><text x="858" y="160" class="badge-t">3</text>
+<text x="858" y="138" class="lbl" text-anchor="middle">render</text>
+<circle cx="858" cy="262" r="13" class="badge"/><text x="858" y="262" class="badge-t">9</text>
+<text x="858" y="292" class="lbl" text-anchor="middle">update</text>
+<circle cx="884" cy="488" r="13" class="badge"/><text x="884" y="488" class="badge-t">4</text>
+<text x="884" y="464" class="lbl" text-anchor="middle">git push</text>
+<circle cx="500" cy="487" r="13" class="badge"/><text x="500" y="487" class="badge-t">5</text>
+<text x="520" y="491" class="lbl" text-anchor="start">needs</text>
+<circle cx="194" cy="642" r="13" class="badge"/><text x="194" y="642" class="badge-t">6</text>
+<text x="214" y="646" class="lbl" text-anchor="start">push + sign</text>
+<circle cx="293" cy="716" r="13" class="badge"/><text x="293" y="716" class="badge-t">7</text>
+<text x="293" y="697" class="lbl" text-anchor="middle">deploy</text>
+<circle cx="593" cy="716" r="13" class="badge"/><text x="593" y="716" class="badge-t">8</text>
+<text x="593" y="697" class="lbl" text-anchor="middle">/metrics</text>
+<circle cx="1055" cy="642" r="13" class="badge"/><text x="1055" y="642" class="badge-t">8</text>
+<text x="1012" y="646" class="lbl" text-anchor="end">catalog-info</text>
+<circle r="9" fill="url(#pktReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.01;0.07;1"><mpath href="#p1"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.01;0.07"/></circle>
+<circle r="9" fill="url(#pktInt)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.15;0.21;1"><mpath href="#p2"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.15;0.21"/></circle>
+<circle r="9" fill="url(#pktReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.22;0.28;1"><mpath href="#p3"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.22;0.28"/></circle>
+<circle r="9" fill="url(#pktReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.38;0.44;1"><mpath href="#p4a"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.38;0.44"/></circle>
+<circle r="9" fill="url(#pktReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.38;0.44;1"><mpath href="#p4b"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.38;0.44"/></circle>
+<circle r="9" fill="url(#pktReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.38;0.44;1"><mpath href="#p4c"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.38;0.44"/></circle>
+<circle r="9" fill="url(#pktInt)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.5;0.56;1"><mpath href="#p5a"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.5;0.56"/></circle>
+<circle r="9" fill="url(#pktInt)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.5;0.56;1"><mpath href="#p5b"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.5;0.56"/></circle>
+<circle r="9" fill="url(#pktInt)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.5;0.56;1"><mpath href="#p5c"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.5;0.56"/></circle>
+<circle r="9" fill="url(#pktInt)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.57;0.63;1"><mpath href="#p6"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.57;0.63"/></circle>
+<circle r="9" fill="url(#pktReq)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.67;0.73;1"><mpath href="#p7"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.67;0.73"/></circle>
+<circle r="9" fill="url(#pktRes)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.77;0.83;1"><mpath href="#p8a"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.77;0.83"/></circle>
+<circle r="9" fill="url(#pktRes)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.77;0.83;1"><mpath href="#p8b"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.77;0.83"/></circle>
+<circle r="9" fill="url(#pktRes)" opacity="0"><animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.84;0.9;1"><mpath href="#p9"/></animateMotion><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.84;0.9"/></circle>
+<rect x="312" y="134" width="224" height="136" rx="15" fill="none" stroke="#0ea5e9" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.055;0.07;0.12;1"/></rect>
+<rect x="588" y="134" width="224" height="136" rx="15" fill="none" stroke="#dc2626" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.195;0.21;0.26;1"/></rect>
+<rect x="904" y="134" width="250" height="482" rx="15" fill="none" stroke="#16a34a" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.265;0.28;0.33;1"/></rect>
+<rect x="564" y="416" width="248" height="56" rx="15" fill="none" stroke="#334155" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.425;0.44;0.49;1"/></rect>
+<rect x="564" y="488" width="248" height="56" rx="15" fill="none" stroke="#334155" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.425;0.44;0.49;1"/></rect>
+<rect x="564" y="560" width="248" height="56" rx="15" fill="none" stroke="#334155" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.425;0.44;0.49;1"/></rect>
+<rect x="44" y="416" width="248" height="200" rx="15" fill="none" stroke="#334155" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.545;0.56;0.61;1"/></rect>
+<rect x="44" y="680" width="224" height="124" rx="15" fill="none" stroke="#7c3aed" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.615;0.63;0.68;1"/></rect>
+<rect x="320" y="680" width="248" height="124" rx="15" fill="none" stroke="#326ce5" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.715;0.73;0.78;1"/></rect>
+<rect x="620" y="680" width="192" height="124" rx="15" fill="none" stroke="#f59e0b" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.815;0.83;0.88;1"/></rect>
+<rect x="904" y="680" width="250" height="124" rx="15" fill="none" stroke="#0d9488" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.815;0.83;0.88;1"/></rect>
+<rect x="904" y="134" width="250" height="482" rx="15" fill="none" stroke="#2563eb" stroke-width="3" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;0.9;0;0" keyTimes="0;0.885;0.9;0.95;1"/></rect>
+<g transform="translate(70,868)">
+<text x="-10" y="-22" style="font-size:13px;font-weight:700;fill:#111827">End to end</text>
+<line x1="0" y1="0" x2="1040" y2="0" stroke="#e5e7eb" stroke-width="6" stroke-linecap="round"/>
+<line x1="0" y1="0" x2="0" y2="0" stroke="#dc2626" stroke-width="6" stroke-linecap="round"><animate attributeName="x2" dur="16s" repeatCount="indefinite" values="0;0;130;260;390;520;650;780;910;1040;1040" keyTimes="0;0.01;0.15;0.22;0.38;0.5;0.57;0.67;0.77;0.84;1"/></line>
+<circle cx="0" cy="0" r="13" fill="#9ca3af"/>
+<circle cx="0" cy="0" r="13" class="badge" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.01;0.018;0.995;1"/></circle>
+<circle cx="0" cy="0" r="13" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"><animate attributeName="r" dur="16s" repeatCount="indefinite" values="13;13;22;22" keyTimes="0;0.01;0.07;1"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.01;0.07"/></circle>
+<text x="0" y="0" class="badge-t">1</text>
+<text x="0" y="32" class="tl-t">Answer</text>
+<circle cx="130" cy="0" r="13" fill="#9ca3af"/>
+<circle cx="130" cy="0" r="13" class="badge" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.15;0.158;0.995;1"/></circle>
+<circle cx="130" cy="0" r="13" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"><animate attributeName="r" dur="16s" repeatCount="indefinite" values="13;13;22;22" keyTimes="0;0.15;0.21;1"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.15;0.21"/></circle>
+<text x="130" y="0" class="badge-t">2</text>
+<text x="130" y="32" class="tl-t">Validate</text>
+<circle cx="260" cy="0" r="13" fill="#9ca3af"/>
+<circle cx="260" cy="0" r="13" class="badge" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.22;0.228;0.995;1"/></circle>
+<circle cx="260" cy="0" r="13" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"><animate attributeName="r" dur="16s" repeatCount="indefinite" values="13;13;22;22" keyTimes="0;0.22;0.28;1"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.22;0.28"/></circle>
+<text x="260" y="0" class="badge-t">3</text>
+<text x="260" y="32" class="tl-t">Render</text>
+<circle cx="390" cy="0" r="13" fill="#9ca3af"/>
+<circle cx="390" cy="0" r="13" class="badge" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.38;0.388;0.995;1"/></circle>
+<circle cx="390" cy="0" r="13" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"><animate attributeName="r" dur="16s" repeatCount="indefinite" values="13;13;22;22" keyTimes="0;0.38;0.44;1"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.38;0.44"/></circle>
+<text x="390" y="0" class="badge-t">4</text>
+<text x="390" y="32" class="tl-t">Push to CI</text>
+<circle cx="520" cy="0" r="13" fill="#9ca3af"/>
+<circle cx="520" cy="0" r="13" class="badge" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.5;0.508;0.995;1"/></circle>
+<circle cx="520" cy="0" r="13" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"><animate attributeName="r" dur="16s" repeatCount="indefinite" values="13;13;22;22" keyTimes="0;0.5;0.56;1"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.5;0.56"/></circle>
+<text x="520" y="0" class="badge-t">5</text>
+<text x="520" y="32" class="tl-t">Gate (needs)</text>
+<circle cx="650" cy="0" r="13" fill="#9ca3af"/>
+<circle cx="650" cy="0" r="13" class="badge" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.57;0.578;0.995;1"/></circle>
+<circle cx="650" cy="0" r="13" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"><animate attributeName="r" dur="16s" repeatCount="indefinite" values="13;13;22;22" keyTimes="0;0.57;0.63;1"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.57;0.63"/></circle>
+<text x="650" y="0" class="badge-t">6</text>
+<text x="650" y="32" class="tl-t">Push and sign</text>
+<circle cx="780" cy="0" r="13" fill="#9ca3af"/>
+<circle cx="780" cy="0" r="13" class="badge" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.67;0.678;0.995;1"/></circle>
+<circle cx="780" cy="0" r="13" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"><animate attributeName="r" dur="16s" repeatCount="indefinite" values="13;13;22;22" keyTimes="0;0.67;0.73;1"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.67;0.73"/></circle>
+<text x="780" y="0" class="badge-t">7</text>
+<text x="780" y="32" class="tl-t">Deploy</text>
+<circle cx="910" cy="0" r="13" fill="#9ca3af"/>
+<circle cx="910" cy="0" r="13" class="badge" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.77;0.778;0.995;1"/></circle>
+<circle cx="910" cy="0" r="13" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"><animate attributeName="r" dur="16s" repeatCount="indefinite" values="13;13;22;22" keyTimes="0;0.77;0.83;1"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.77;0.83"/></circle>
+<text x="910" y="0" class="badge-t">8</text>
+<text x="910" y="32" class="tl-t">Observe and own</text>
+<circle cx="1040" cy="0" r="13" fill="#9ca3af"/>
+<circle cx="1040" cy="0" r="13" class="badge" opacity="0"><animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.84;0.848;0.995;1"/></circle>
+<circle cx="1040" cy="0" r="13" fill="none" stroke="#dc2626" stroke-width="2" opacity="0"><animate attributeName="r" dur="16s" repeatCount="indefinite" values="13;13;22;22" keyTimes="0;0.84;0.9;1"/><animate attributeName="opacity" dur="16s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.84;0.9"/></circle>
+<text x="1040" y="0" class="badge-t">9</text>
+<text x="1040" y="32" class="tl-t">copier update</text>
+</g>
+<g transform="translate(60,934)">
+<rect x="-12" y="-17" width="1092" height="30" rx="8" fill="#f9fafb" stroke="#e5e7eb"/>
+<line x1="0" y1="0" x2="36" y2="0" class="req" marker-end="url(#aReq)"/><text x="46" y="4" class="legend">Scaffold and ship</text>
+<line x1="170" y1="0" x2="206" y2="0" class="res" marker-end="url(#aRes)"/><text x="216" y="4" class="legend">Feedback and updates</text>
+<line x1="368" y1="0" x2="404" y2="0" class="int" marker-end="url(#aInt)"/><text x="414" y="4" class="legend">Internal step</text>
+<line x1="520" y1="0" x2="556" y2="0" class="fail" marker-end="url(#aFail)"/><text x="566" y="4" class="legend">Rejected answer</text>
+<circle cx="700" cy="0" r="7" fill="url(#pktReq)"/><text x="714" y="4" class="legend">Live packet</text>
+<text x="1072" y="4" class="foot" text-anchor="end">Built from scratch with sample data</text>
+</g>
+</svg>
